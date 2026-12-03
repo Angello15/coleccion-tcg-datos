@@ -1,0 +1,36 @@
+name: Actualizar catálogo
+
+# Cada lunes y jueves (TCGCSV se actualiza una vez al día, hacia las 20:00 UTC).
+# También se puede correr a mano desde Actions ▸ Actualizar catálogo ▸ Run workflow.
+on:
+  schedule:
+    - cron: '30 6 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Descargar catálogo de TCGCSV
+        run: node scripts/sync-tcgcsv.mjs tcgcsv
+
+      # Se publica como un solo commit nuevo (sin historial) para que el repositorio no crezca cada semana
+      - name: Publicar
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "Sin cambios."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan nuevo
+          git add -A
+          git commit -q -m "Catálogo TCGCSV $(node -p "require('./tcgcsv/groups.json').stamp")"
+          git branch -M main
+          git push -f origin main
